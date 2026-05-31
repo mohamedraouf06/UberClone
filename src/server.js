@@ -5,6 +5,12 @@ import dotenv from "dotenv";
 import connectDB from "./config/db.js";
 import authRouter from "./routes/auth.js";
 import rideRouter from "./routes/rides.js";
+import cors from "cors";
+app.use(
+  cors({
+    origin: "http://localhost:5173",
+  }),
+);
 app.use(express.json());
 connectDB();
 

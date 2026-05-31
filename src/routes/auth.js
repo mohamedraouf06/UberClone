@@ -5,12 +5,7 @@ import jwt from "jsonwebtoken";
 import authMiddleware from "../middlewares/auth.middleware.js";
 import Driver from "../models/Driver.js";
 import { body, validationResult } from "express-validator";
-import cors from "cors";
-app.use(
-  cors({
-    origin: "http://localhost:5173",
-  }),
-);
+
 const router = express.Router();
 
 const registrationValidation = [
