@@ -2,10 +2,34 @@ import express from "express";
 import Ride from "../models/Ride.js";
 import authMiddleware from "../middlewares/auth.middleware.js"; // تأكد من اسم ومكان الميديالوير عندك
 import Driver from "../models/Driver.js"; // تأكد من اسم ومكان موديل السواق عندك
+import User from "../models/User.js";
+import { body, validationResult } from "express-validator";
 const router = express.Router();
 
+const registrationValidation = [
+  body("pickupLocation")
+    .trim()
+    .notEmpty()
+    .withMessage("Pickup location is required"),
+  body("dropoffLocation")
+    .trim()
+    .notEmpty()
+    .withMessage("Dropoff location is required"),
+];
 // إنشاء رحلة جديدة
-router.post("/", authMiddleware, async (req, res) => {
+router.post("/", registrationValidation, authMiddleware, async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ errors: errors.array() });
+  }
+
+  const user = await User.findById(req.userId);
+  // check the user role
+  if (user.role !== "user") {
+    return res
+      .status(403)
+      .json({ message: "Only passengers can request rides" });
+  }
   const { pickupLocation, dropoffLocation } = req.body;
 
   // تشيك سريع على الداتا المطلوبة
@@ -129,33 +153,79 @@ router.put(
 );
 
 router.put("/start/:id", authMiddleware, async (req, res) => {
-  const rideId = req.params.id;
-  const driver = await Driver.findOne({ userId: req.userId });
-  if (!driver) {
-    return res.status(403).json({ message: "You are not a driver" });
-  }
-  const ride = await Ride.findById(rideId);
+  // Find the ride by its ID from parameters
+  const ride = await Ride.findById(req.params.id);
   if (!ride) {
     return res.status(404).json({ message: "Ride not found" });
   }
-  if (ride.driverId.toString() !== req.userId) {
+
+  // Find the driver document using the userId from the request object
+  const driver = await Driver.findOne({ userId: req.userId });
+
+  if (!driver) {
+    return res.status(404).json({ message: "Driver not found" });
+  } else {
+    console.log("Driver found:", driver);
+  }
+
+  // Verify if the current driver's _id matches the assigned driverId on the ride
+  if (ride.driverId.toString() !== driver._id.toString()) {
     return res
       .status(403)
       .json({ message: "Only the assigned driver can start the ride" });
   }
+
+  // Check if the ride is in the correct status to be started
   if (ride.status !== "accepted") {
     return res.status(400).json({ message: "Ride cannot be started" });
   }
+
+  // Update ride status and timestamps in RAM
   ride.status = "started";
   ride.startTime = new Date();
-  const driver = await Driver.findById(ride.driverId);
-  driver.isAvailable = false; // اجعل السائق غير متاح أثناء الرحلة
+
+  // Set driver availability to false during the trip
+  driver.isAvailable = false;
+
+  // Save updates to database
   await driver.save();
   await ride.save();
+
+  // Populate related documents and send response
   const updateRide = await Ride.findById(ride._id)
     .populate("passengerId", "username email")
     .populate("driverId", "username email");
-  res.status(200).json(updateRide);
+
+  res
+    .status(200)
+    .json({ updateRide, message: "Ride started successfullllllllllllllly" });
 });
 
+router.put("/complete/:id", authMiddleware, async (req, res) => {
+  const ride = await Ride.findById(req.params.id);
+  if (!ride) {
+    return res.status(404).json({ message: "Ride not found" });
+  }
+  const driver = await Driver.findOne({ userId: req.userId });
+  if (!driver) {
+    return res.status(404).json({ message: "Driver not found" });
+  }
+  if (ride.driverId.toString() !== driver._id.toString()) {
+    return res
+      .status(403)
+      .json({ message: "Only the assigned driver can complete the ride" });
+  }
+  if (ride.status !== "started") {
+    return res.status(400).json({ message: "Ride cannot be completed" });
+  }
+  ride.status = "completed";
+  ride.endTime = new Date();
+  driver.isAvailable = true;
+  await driver.save();
+  await ride.save();
+  const updatedRide = await Ride.findById(ride._id)
+    .populate("passengerId", "username email")
+    .populate("driverId", "username email");
+  res.status(200).json({ updatedRide, message: "Ride completed successfully" });
+});
 export default router;

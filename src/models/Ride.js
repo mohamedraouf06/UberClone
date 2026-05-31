@@ -25,7 +25,7 @@ const rideSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["requested", "accepted", "completed", "cancelled"],
+      enum: ["requested", "accepted", "started", "completed", "cancelled"],
       default: "requested",
     },
     fare: {

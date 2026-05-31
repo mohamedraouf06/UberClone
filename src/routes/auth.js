@@ -3,9 +3,28 @@ import User from "../models/User.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import authMiddleware from "../middlewares/auth.middleware.js";
+import Driver from "../models/Driver.js";
+import { body, validationResult } from "express-validator";
+import cors from "cors";
+app.use(
+  cors({
+    origin: "http://localhost:5173",
+  }),
+);
 const router = express.Router();
 
-router.post("/register", async (req, res) => {
+const registrationValidation = [
+  body("username").trim().notEmpty().withMessage("Username is required"),
+  body("email").isEmail().withMessage("Valid email is required"),
+  body("password")
+    .isLength({ min: 8 })
+    .withMessage("Password must be at least 8 characters long"),
+];
+router.post("/register", registrationValidation, async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ errors: errors.array() });
+  }
   const { username, email, password, role } = req.body;
 
   // 1. التشييك أول حاجة خالص قبل أي تعامل مع الداتابيز
@@ -24,7 +43,6 @@ router.post("/register", async (req, res) => {
 
     // 3. التشفير
     const hashedPassword = await bcrypt.hash(password, 10);
-
     // 4. إنشاء وحفظ في خطوة واحدة بـ Create
     const newUser = await User.create({
       username: username.trim(),
@@ -32,6 +50,13 @@ router.post("/register", async (req, res) => {
       password: hashedPassword,
       role: role || "user", // حماية عشان لو مبعتش رول ياخد يوزر تلقائي
     });
+    // create driver profile if the user is a driver
+    if (newUser.role === "driver") {
+      const driver = new Driver({
+        userId: newUser._id,
+      });
+      await driver.save();
+    }
 
     // 5. حركة صايعة لمسح الباسورد من الرد الناتجة في الـ Postman
     const userObject = newUser.toObject();
